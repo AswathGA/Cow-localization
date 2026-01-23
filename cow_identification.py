@@ -4,6 +4,7 @@ from ultralytics import YOLO
 import torch
 import argparse
 import os
+import time
 from skimage.metrics import structural_similarity as ssim
 from sklearn.cluster import DBSCAN
 
@@ -77,6 +78,13 @@ EXIT_ON_FIRST_COW = True
 MAX_FRAMES = 1000
 LOG_EVERY = 50
 
+# Performance metrics
+fps_start_time = time.time()
+fps_frame_count = 0
+current_fps = 0.0
+total_detections = 0
+processing_times = []
+
 # If showing live, do not exit on first cow and prepare window
 if args.show:
     EXIT_ON_FIRST_COW = False
@@ -127,13 +135,45 @@ def draw_rounded_box(img, pt1, pt2, color, thickness=2, corner_radius=15):
     cv2.ellipse(img, (x1 + corner_radius, y2 - corner_radius), (corner_radius, corner_radius), 90, 0, 90, color, thickness)
     cv2.ellipse(img, (x2 - corner_radius, y2 - corner_radius), (corner_radius, corner_radius), 0, 0, 90, color, thickness)
 
+def draw_stats_overlay(img, fps, total_cows, current_detections, avg_process_time):
+    """Draw performance statistics overlay on top-left corner."""
+    overlay = img.copy()
+    h, w = img.shape[:2]
+    
+    # Stats panel dimensions
+    panel_width = 280
+    panel_height = 130
+    
+    # Draw semi-transparent background
+    cv2.rectangle(overlay, (10, 10), (10 + panel_width, 10 + panel_height), (0, 0, 0), -1)
+    cv2.addWeighted(overlay, 0.6, img, 0.4, 0, img)
+    
+    # Draw stats text
+    y_offset = 35
+    cv2.putText(img, f'FPS: {fps:.1f}', (20, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+    y_offset += 30
+    cv2.putText(img, f'Unique Cows: {total_cows}', (20, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+    y_offset += 30
+    cv2.putText(img, f'Current Frame: {current_detections}', (20, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+    y_offset += 30
+    cv2.putText(img, f'Process: {avg_process_time:.0f}ms', (20, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 191, 255), 2)
+
 frame_idx = 0
 found_first_cow = False
 while cap.isOpened():
+    frame_start_time = time.time()
     ret, frame = cap.read()
     if not ret:
         break
     frame_idx += 1
+    
+    # Calculate FPS
+    fps_frame_count += 1
+    if time.time() - fps_start_time >= 1.0:
+        current_fps = fps_frame_count / (time.time() - fps_start_time)
+        fps_frame_count = 0
+        fps_start_time = time.time()
+    
     if MAX_FRAMES and frame_idx > MAX_FRAMES:
         print(f"Reached MAX_FRAMES={MAX_FRAMES}, stopping early.")
         break
@@ -231,6 +271,17 @@ while cap.isOpened():
             cv2.rectangle(frame, (x1, y1 - label_h - 10), (x1 + label_w + 10, y1), color, -1)
             cv2.putText(frame, label, (x1 + 5, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
 
+    # Track processing time
+    frame_process_time = (time.time() - frame_start_time) * 1000  # ms
+    processing_times.append(frame_process_time)
+    if len(processing_times) > 30:  # Keep last 30 frames
+        processing_times.pop(0)
+    avg_process_time = sum(processing_times) / len(processing_times)
+    
+    # Draw stats overlay if showing live
+    if args.show:
+        draw_stats_overlay(frame, current_fps, len(identified_cows), len(cow_boxes), avg_process_time)
+    
     if out is not None:
         out.write(frame)
     if args.show:
