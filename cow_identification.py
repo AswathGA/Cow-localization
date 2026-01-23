@@ -92,6 +92,41 @@ def get_cow_feature(cow_patch):
     resized_patch = cv2.resize(gray_patch, (128, 128))
     return resized_patch.flatten()
 
+def detect_cow_pose(x1, y1, x2, y2):
+    """Detect cow pose based on bounding box aspect ratio."""
+    width = x2 - x1
+    height = y2 - y1
+    if width == 0:
+        return 'unknown', (128, 128, 128)
+    aspect_ratio = height / width
+    
+    # Standing: taller box (height > width)
+    if aspect_ratio > 1.2:
+        return 'Standing', (0, 255, 0)  # Green
+    # Lying: wider box (width > height)
+    elif aspect_ratio < 0.6:
+        return 'Lying', (255, 165, 0)  # Orange
+    # Sitting: roughly square
+    else:
+        return 'Sitting', (0, 191, 255)  # Gold/Yellow
+
+def draw_rounded_box(img, pt1, pt2, color, thickness=2, corner_radius=15):
+    """Draw a rounded rectangle."""
+    x1, y1 = pt1
+    x2, y2 = pt2
+    
+    # Draw lines
+    cv2.line(img, (x1 + corner_radius, y1), (x2 - corner_radius, y1), color, thickness)
+    cv2.line(img, (x1 + corner_radius, y2), (x2 - corner_radius, y2), color, thickness)
+    cv2.line(img, (x1, y1 + corner_radius), (x1, y2 - corner_radius), color, thickness)
+    cv2.line(img, (x2, y1 + corner_radius), (x2, y2 - corner_radius), color, thickness)
+    
+    # Draw corners
+    cv2.ellipse(img, (x1 + corner_radius, y1 + corner_radius), (corner_radius, corner_radius), 180, 0, 90, color, thickness)
+    cv2.ellipse(img, (x2 - corner_radius, y1 + corner_radius), (corner_radius, corner_radius), 270, 0, 90, color, thickness)
+    cv2.ellipse(img, (x1 + corner_radius, y2 - corner_radius), (corner_radius, corner_radius), 90, 0, 90, color, thickness)
+    cv2.ellipse(img, (x2 - corner_radius, y2 - corner_radius), (corner_radius, corner_radius), 0, 0, 90, color, thickness)
+
 frame_idx = 0
 found_first_cow = False
 while cap.isOpened():
@@ -152,8 +187,16 @@ while cap.isOpened():
         for i, feature in enumerate(detected_cows_features):
             identified_cows.append({'id': next_cow_id, 'feature': feature})
             x1, y1, x2, y2 = cow_boxes[i]
-            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
-            cv2.putText(frame, f'Cow ID: {next_cow_id}', (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+            pose, color = detect_cow_pose(x1, y1, x2, y2)
+            
+            # Draw rounded box
+            draw_rounded_box(frame, (x1, y1), (x2, y2), color, thickness=2, corner_radius=12)
+            
+            # Add semi-transparent background for text
+            label = f'ID:{next_cow_id} {pose}'
+            (label_w, label_h), baseline = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+            cv2.rectangle(frame, (x1, y1 - label_h - 10), (x1 + label_w + 10, y1), color, -1)
+            cv2.putText(frame, label, (x1 + 5, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
             next_cow_id += 1
     else:
         # Compare with already identified cows
@@ -177,8 +220,16 @@ while cap.isOpened():
                 next_cow_id += 1
 
             x1, y1, x2, y2 = cow_boxes[i]
-            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
-            cv2.putText(frame, f'Cow ID: {cow_id}', (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+            pose, color = detect_cow_pose(x1, y1, x2, y2)
+            
+            # Draw rounded box
+            draw_rounded_box(frame, (x1, y1), (x2, y2), color, thickness=2, corner_radius=12)
+            
+            # Add semi-transparent background for text
+            label = f'ID:{cow_id} {pose}'
+            (label_w, label_h), baseline = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+            cv2.rectangle(frame, (x1, y1 - label_h - 10), (x1 + label_w + 10, y1), color, -1)
+            cv2.putText(frame, label, (x1 + 5, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
 
     if out is not None:
         out.write(frame)
