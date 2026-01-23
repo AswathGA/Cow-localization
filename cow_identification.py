@@ -8,7 +8,7 @@ from skimage.metrics import structural_similarity as ssim
 from sklearn.cluster import DBSCAN
 
 parser = argparse.ArgumentParser(description='Detect cows in a video and assign simple IDs.')
-parser.add_argument('--weights', default='yolov8x.pt', help='Path to .pt weights (pretrained or your trained best.pt)')
+parser.add_argument('--weights', default='yolo11x.pt', help='Path to .pt weights (pretrained or your trained best.pt)')
 parser.add_argument('--video', default='NVR_02_20250724203753.mp4', help='Path to input video file or 0 for webcam')
 parser.add_argument('--show', action='store_true', help='Show live annotated frames while processing')
 parser.add_argument('--nosave', action='store_true', help='Do not save an output video')
@@ -41,7 +41,7 @@ def _open_writer(path_hint, fps, size):
             return out_path, writer
     return None, None
 
-# Load a stronger YOLOv8 model and prefer GPU
+# Load a stronger YOLO11 model and prefer GPU
 model = YOLO(args.weights)
 try:
     if args.device:

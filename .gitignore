@@ -1,4 +1,4 @@
-# Keep the repo focused on code + model weights (.pt)
+# Keep the repo focused on code (model weights excluded)
 
 # Model weights / artifacts
 *.pt
